@@ -121,10 +121,14 @@ jobs:
           submodules: recursive
           fetch-depth: 0        # needs the tag list to know if this is newest
 
-      # Same guard as the publish job: :latest must never move backwards.
+      # Same guard as the publish job: :latest must never move backwards. And
+      # the same version fallback: on workflow_dispatch GITHUB_REF_NAME is the
+      # branch, which never equals a tag, so a manual re-run used to skip
+      # :latest silently.
       - id: guard
         run: |
-          v="${GITHUB_REF_NAME#v}"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then v="${GITHUB_REF_NAME#v}"
+          else v="$(git describe --tags --abbrev=0 | sed 's/^v//')"; fi
           newest="$(git tag -l 'v*' | sort -V | tail -1)"
           if [ "v${v}" = "$newest" ]; then echo "go=yes" >> "$GITHUB_OUTPUT"
           else
