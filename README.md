@@ -333,6 +333,16 @@ produce.
 `:<redis-version>-<broker-version>` and `:latest` following the newest supported
 Redis. Published for **7.2** and **7.4**, `linux/amd64` and `linux/arm64`.
 
+The same tags are mirrored to Docker Hub as `imqueue/redis-broker` — one build
+pushed to both, so a tag carries the same digest in either registry:
+
+```bash
+docker run --rm -p 6379:6379 imqueue/redis-broker:7.4
+```
+
+GHCR is the source and has no anonymous pull rate limit, so prefer it for CI and
+anything that pulls often; Docker Hub limits anonymous pulls per IP address.
+
 ### Older Redis
 
 The image builds and passes its smoke test on **6.2** —
