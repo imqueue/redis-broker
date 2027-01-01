@@ -359,6 +359,9 @@ fi
 
 # --- compose -----------------------------------------------------------------
 mkdir -p "$(dirname "$CONF")"
+# a restarted container finds the 0444 file it wrote last time, which a user
+# other than root can replace but not write to
+rm -f "$CONF" 2>/dev/null || true
 : > "$CONF"
 
 {

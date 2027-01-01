@@ -221,6 +221,24 @@ start -e IMQ_BROKER_MODE=none
 perms=$(docker exec "$NAME" stat -c '%a %U' /etc/redis/redis-broker.conf)
 check "the composed config is root-owned and read-only" "$perms" "444 root"
 
+# --- a restart without root --------------------------------------------------
+# What Kubernetes does to a container that crashed or was killed for memory: the
+# same volumes, the config of the last start among them, and no root to overwrite
+# it with.
+CONF_DIR=$(mktemp -d); chmod 1777 "$CONF_DIR"
+if start --user 999 --cap-drop ALL -v "$CONF_DIR:/etc/redis" --tmpfs /data:mode=1777 \
+         -e IMQ_BROKER_MODE=none; then
+    docker restart -t 2 "$NAME" >/dev/null 2>&1
+    up=
+    for _ in $(seq 1 40); do
+        cli PING | grep -q PONG && { up=1; break; }
+        sleep 0.25
+    done
+    if [ -n "$up" ]; then ok "a container without root starts again after a restart"
+    else bad "a container without root starts again after a restart" "$(docker logs --tail 1 "$NAME" 2>&1)"; fi
+else bad "a container without root starts" "$(docker logs --tail 1 "$NAME" 2>&1)"; fi
+cleanup; rm -rf "$CONF_DIR"
+
 # --- TLS ---------------------------------------------------------------------
 # The certificate below is issued to a NAME and the broker is dialled at an
 # ADDRESS, deliberately: a broker gets its IP from the scheduler, so no
