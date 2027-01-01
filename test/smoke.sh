@@ -249,7 +249,8 @@ make_certs() {
     CERT_DIR=$(mktemp -d)
     openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=imq-smoke-ca \
         -keyout "$CERT_DIR/ca.key" -out "$CERT_DIR/ca.crt" >/dev/null 2>&1
-    printf 'subjectAltName=DNS:imq-broker.internal\n' > "$CERT_DIR/ext"
+    # the second name is for the stand-in Kubernetes API of the unicaster test
+    printf 'subjectAltName=DNS:imq-broker.internal,DNS:kubernetes.default.svc\n' > "$CERT_DIR/ext"
     openssl req -newkey rsa:2048 -nodes -subj /CN=imq-broker.internal \
         -keyout "$CERT_DIR/server.key" -out "$CERT_DIR/server.csr" >/dev/null 2>&1
     openssl x509 -req -in "$CERT_DIR/server.csr" -CA "$CERT_DIR/ca.crt" -CAkey "$CERT_DIR/ca.key" \
@@ -325,8 +326,28 @@ except Exception:
         *":7379	1	tls") ok "the datagram carries the TLS port and is marked tls" ;;
         *) bad "the datagram carries the TLS port and is marked tls" "got: $datagram" ;;
     esac
+
+    # One source port for every announcement, `down` included. A new port for
+    # each datagram is a new connection to every firewall on the way.
+    cleanup
+    printf 'smoke' > "$CERT_DIR/token"; chmod 0444 "$CERT_DIR/token"
+    timeout 25 python3 "$(dirname "$0")/unicaster-listener.py" 63112 63113 "$CERT_DIR" \
+        > "$CERT_DIR/ports" 2>&1 &
+    listener=$!
+    SA=/var/run/secrets/kubernetes.io/serviceaccount
+    docker run -d --name "$NAME" --network host $MOUNT $TLSENV \
+        -v "$CERT_DIR/token:$SA/token:ro" -v "$CERT_DIR/ca.crt:$SA/ca.crt:ro" \
+        -e https_proxy=http://127.0.0.1:63113 -e DEPLOYMENT_ENV=smoke \
+        -e IMQ_BROKER_MODE=unicaster -e IMQ_TLS_PORT=7379 -e REDIS_BROADCAST_PORT=63112 \
+        -e SELECTED_INTERFACES=127.0.0.1 "$IMAGE" >/dev/null 2>&1
+    sleep 6
+    docker stop -t 10 "$NAME" >/dev/null 2>&1
+    wait "$listener"
+    check "the unicaster sends every announcement, down included, from one port" \
+          "$(cat "$CERT_DIR/ports")" "several up, 1 down, source ports: 1"
 else
     printf '  skip  the datagram carries the TLS port (no python3 to listen)\n'
+    printf '  skip  the unicaster announces from one port (no python3 to listen)\n'
 fi
 
 # Both listeners: the migration case. Plaintext keeps 6379 so nothing already
