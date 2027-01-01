@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        redis: ['7.2', '7.4']
+        redis: ['7.2', '7.4', '7.2-alpine', '7.4-alpine']
     steps:
       - uses: actions/checkout@v7
         with:

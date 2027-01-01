@@ -10,19 +10,25 @@
 # builds against older ones — `--build-arg REDIS_VERSION=6.2` works and is
 # tested — but those are not published, because a tag is a promise to rebuild on
 # CVE and 6.2 is end of life upstream.
+#
+# Alpine is the same file with an Alpine tag, `REDIS_VERSION=7.2-alpine`.
 
 ARG REDIS_VERSION=7.4
 
 FROM redis:${REDIS_VERSION} AS builder
 
 RUN set -eux; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends \
-        build-essential \
-        uuid-dev \
-        libcurl4-openssl-dev \
-        libjson-c-dev; \
-    rm -rf /var/lib/apt/lists/*
+    if command -v apk >/dev/null; then \
+        apk add --no-cache build-base util-linux-dev curl-dev json-c-dev; \
+    else \
+        apt-get update; \
+        apt-get install -y --no-install-recommends \
+            build-essential \
+            uuid-dev \
+            libcurl4-openssl-dev \
+            libjson-c-dev; \
+        rm -rf /var/lib/apt/lists/*; \
+    fi
 
 WORKDIR /src
 COPY modules/promoter  ./promoter
@@ -36,13 +42,21 @@ FROM redis:${REDIS_VERSION}
 # Runtime libraries only. libcurl and json-c are here even in promoter mode,
 # which costs a few MB the broadcast path never calls — the price of one image
 # instead of two, and cheaper than making the operator choose at pull time.
+#
+# Alpine upgrades first: the official image is rebuilt rarely, and the fixes
+# released since are in its package repository.
 RUN set -eux; \
-    apt-get update; \
-    apt-get install -y --no-install-recommends \
-        libuuid1 \
-        libcurl4 \
-        libjson-c5; \
-    rm -rf /var/lib/apt/lists/*
+    if command -v apk >/dev/null; then \
+        apk upgrade --no-cache; \
+        apk add --no-cache libuuid libcurl json-c; \
+    else \
+        apt-get update; \
+        apt-get install -y --no-install-recommends \
+            libuuid1 \
+            libcurl4 \
+            libjson-c5; \
+        rm -rf /var/lib/apt/lists/*; \
+    fi
 
 # org.opencontainers.image.source is what links the GHCR package back to this
 # repository, so the package page shows the README and the licence rather than an

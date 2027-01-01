@@ -340,6 +340,11 @@ pushed to both, so a tag carries the same digest in either registry:
 docker run --rm -p 6379:6379 imqueue/redis-broker:7.4
 ```
 
+Every one of them is also published on Alpine, with `-alpine` at the end —
+`:7.2-alpine`, and `:7.2-1.4.0-alpine` as the immutable tag. It is the same Redis
+and the same two announcers in less than half the size, with far fewer system
+packages to patch. `:latest` stays on Debian.
+
 GHCR is the source and has no anonymous pull rate limit, so prefer it for CI and
 anything that pulls often; Docker Hub limits anonymous pulls per IP address.
 
@@ -363,7 +368,7 @@ Redis die on an unknown directive.
 ```bash
 git clone --recurse-submodules https://github.com/imqueue/redis-broker.git
 cd redis-broker
-docker build -t redis-broker:test .
+docker build -t redis-broker:test .          # or --build-arg REDIS_VERSION=7.4-alpine
 test/smoke.sh redis-broker:test
 ```
 

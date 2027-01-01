@@ -36,6 +36,7 @@ jobs:
       fail-fast: false
       matrix:
         redis: ['7.2', '7.4']
+        variant: ['', '-alpine']
     steps:
       - uses: actions/checkout@v7
         with:
@@ -84,7 +85,7 @@ jobs:
             echo "newest=yes" >> "$GITHUB_OUTPUT"
           else
             echo "newest=no" >> "$GITHUB_OUTPUT"
-            echo "::notice::v${v} is not the newest tag ($newest) — publishing only the immutable tag, leaving :${{ matrix.redis }} alone"
+            echo "::notice::v${v} is not the newest tag ($newest) — publishing only the immutable tag, leaving :${{ matrix.redis }}${{ matrix.variant }} alone"
           fi
 
           # The same tags, and the same floating-tag guard, in every registry.
@@ -92,9 +93,9 @@ jobs:
           if [ "$DOCKERHUB" = true ]; then images="${images} ${DOCKERHUB_IMAGE}"; fi
           tags=""
           for image in $images; do
-            tags="${tags:+${tags},}${image}:${{ matrix.redis }}-${v}"
+            tags="${tags:+${tags},}${image}:${{ matrix.redis }}-${v}${{ matrix.variant }}"
             if [ "v${v}" = "$newest" ]; then
-              tags="${tags},${image}:${{ matrix.redis }}"
+              tags="${tags},${image}:${{ matrix.redis }}${{ matrix.variant }}"
             fi
           done
           echo "tags=$tags" >> "$GITHUB_OUTPUT"
@@ -103,7 +104,7 @@ jobs:
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          build-args: REDIS_VERSION=${{ matrix.redis }}
+          build-args: REDIS_VERSION=${{ matrix.redis }}${{ matrix.variant }}
           tags: ${{ steps.meta.outputs.tags }}
           push: true
 

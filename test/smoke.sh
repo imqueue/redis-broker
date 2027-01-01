@@ -277,9 +277,13 @@ case "$out" in
     PONG) bad "the plaintext port is gone while TLS is on" "a cleartext client got a reply" ;;
     *)    ok "the plaintext port is gone while TLS is on" ;;
 esac
-if docker logs "$NAME" 2>&1 | grep -q 'announcing port 6379 (tls)'; then
-    ok "the announcer advertises the TLS port, and says so at startup"
-else bad "the announcer advertises the TLS port" "$(docker logs "$NAME" 2>&1 | grep -i announc)"; fi
+# captured first too: `grep -q` stops reading at the match, and docker logs then
+# dies on the closed pipe, which `pipefail` reports as a failure
+out=$(docker logs "$NAME" 2>&1)
+case "$out" in
+    *'announcing port 6379 (tls)'*) ok "the announcer advertises the TLS port, and says so at startup" ;;
+    *) bad "the announcer advertises the TLS port" "$(echo "$out" | grep -i announc)" ;;
+esac
 
 # What actually goes on the wire. Host networking, a port nothing else uses, and
 # only the fields that matter — the source IP is whatever interface answered.
